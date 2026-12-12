@@ -1,11 +1,47 @@
-import Foundation
+import UIKit
 
 @MainActor
 /// Resolves and opens registered URL routes.
 ///
-/// Configure ``RouterConfig`` before using this type. The first routing or
-/// availability request freezes the global configuration.
+/// Configure ``RouterConfig`` before preparing, resolving, or opening routes.
 public enum Router {
+    /// Groups updates to the shared configuration before registration.
+    /// The closure receives the same settings available through ``RouterConfig``.
+    public static func configure(_ configure: (RouterConfig.Type) -> Void) {
+        guard !RouterConfig.isFrozen else {
+            RouterConfig.report(RouteError.configurationFrozen)
+            return
+        }
+        configure(RouterConfig.self)
+    }
+
+    /// Freezes configuration and builds the routing table once on the main actor.
+    /// Optional. The first request also prepares the router automatically.
+    public static func prepare() {
+        do {
+            try RouterRuntime.shared.ensureRegistered()
+        } catch {
+            RouterConfig.report(error)
+        }
+    }
+
+    /// Builds a page without invoking its open method or the default presenter.
+    ///
+    /// URL interceptors and middleware still run and can perform their own side effects.
+    /// Returns `nil` for intercepted requests, actions, denied access, or missing destinations.
+    /// Resolution errors and middleware errors propagate to the caller.
+    public static func destination(
+        _ url: any URLConvertible, params: [String: Any]? = nil
+    ) async throws -> UIViewController? {
+        try Task.checkCancellation()
+        guard case .route(let type, let context) = try RouterRuntime.shared.resolve(
+            url, params: params ?? [:], appliesURLInterceptors: true
+        ), let pageType = type as? any PageRoute.Type else { return nil }
+        let terminal = DestinationResponder(pageType)
+        let response = try await respond(handlerType: type, context: context, terminal: terminal)
+        return response.handled ? terminal.page : nil
+    }
+
     /// Opens a route and waits for its handler and middleware chain to finish.
     ///
     /// - Parameters:
@@ -20,19 +56,19 @@ public enum Router {
             return handled
         case .route(let handlerType, let context):
             let handler = handlerType.init()
-            return try await respond(handler: handler, handlerType: handlerType, context: context).handled
+            return try await respond(handlerType: handlerType, context: context, terminal: TerminalRouteResponder(handler: handler)).handled
         }
     }
 
     private static func respond(
-        handler: any RouteHandler,
         handlerType: any RouteHandler.Type,
-        context: RouteContext
+        context: RouteContext,
+        terminal: any RouteResponder
     ) async throws -> RouteResponse {
         let request = RouteRequest(context: context, handlerType: handlerType)
         let middlewares = RouterConfig.middlewares + handlerType.middlewares
         let responder = middlewares.reversed().reduce(
-            AnyRouteResponder(TerminalRouteResponder(handler: handler))
+            AnyRouteResponder(terminal)
         ) { next, middleware in
             AnyRouteResponder(MiddlewareRouteResponder(middleware: middleware, next: next))
         }
@@ -61,7 +97,7 @@ public enum Router {
     ) -> RouteExecution {
         RouterRuntime.shared.start(handler: handler) {
             do {
-                return try await respond(handler: handler, handlerType: handlerType, context: context).handled
+                return try await respond(handlerType: handlerType, context: context, terminal: TerminalRouteResponder(handler: handler)).handled
             } catch is CancellationError {
                 return false
             } catch {
@@ -115,6 +151,22 @@ public enum Router {
 
     static func resetForTesting(routeTypes: [any RouteHandler.Type]) {
         RouterRuntime.shared.resetForTesting(routeTypes: routeTypes)
+    }
+}
+
+@MainActor
+private final class DestinationResponder: RouteResponder {
+    private let type: any PageRoute.Type
+    private(set) var page: UIViewController?
+
+    init(_ type: any PageRoute.Type) {
+        self.type = type
+    }
+
+    func respond(to request: RouteRequest) async throws -> RouteResponse {
+        try Task.checkCancellation()
+        page = type.init().destination(with: request.context)
+        return RouteResponse(handled: page != nil)
     }
 }
 

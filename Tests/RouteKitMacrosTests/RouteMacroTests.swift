@@ -39,6 +39,34 @@ final class RouteMacroTests: XCTestCase {
       )
     }
 
+    func testRouteAliasesSharePriority() throws {
+      assertMacroExpansion(
+        """
+        @Route("profile", "profile/settings", priority: .high)
+        struct ProfileRoute: PageRoute {
+        }
+        """,
+        expandedSource: """
+          struct ProfileRoute: PageRoute {
+
+              static func register() {
+                  register("profile", priority: .high)
+                  register("profile/settings", priority: .high)
+              }
+
+              @section("__DATA_CONST,__routekit")
+              @used
+              private static let _routekit_route_item: @convention(c) () -> UnsafeRawPointer = {
+                  unsafeBitCast(ProfileRoute.self, to: UnsafeRawPointer.self)
+              }
+
+              private static let _routekit_route_type_check: any RouteHandler.Type = ProfileRoute.self
+          }
+          """,
+        macros: testMacros
+      )
+    }
+
     func testRouteWithoutPatternsKeepsCustomRegistration() throws {
       assertMacroExpansion(
         """

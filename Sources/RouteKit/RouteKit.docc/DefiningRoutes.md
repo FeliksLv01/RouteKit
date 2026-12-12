@@ -2,6 +2,12 @@
 
 Use patterns, parameters, and priorities to control route matching.
 
+## Declaring paths
+
+Use `@Route("profile/:id")` for a single path or
+`@Route("profile/:id", "user/:id", priority: .high)` for aliases with a shared priority.
+Use `@Route(patterns:)` to assign individual priorities.
+
 ## Pattern syntax
 
 Patterns may be relative when ``RouterConfig/scheme`` is configured, or may include a
@@ -26,6 +32,17 @@ let execution = Router.open(
 ```
 
 In this example, `id` is `"42"` and `source` is `"internal"`.
+
+## Read typed values
+
+``RouteContext/param(_:)`` casts the original value first. For strings it also tries
+`LosslessStringConvertible`. Boolean parameters accept true and false without regard to case,
+plus 1 and 0. Missing or invalid values return `nil`. Supply a default to handle both cases.
+
+```swift
+let id: Int? = context.param("id")
+let page = context.param("page", default: 1)
+```
 
 ## Route priority
 

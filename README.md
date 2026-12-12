@@ -45,14 +45,19 @@ import RouteKit
 
 ## Configuration
 
-Configure the default URL scheme and page-opening behavior before the first call to `Router.open` or `Router.canOpen`:
+Group settings before first use or set the same properties directly on `RouterConfig`.
 
 ```swift
-RouterConfig.scheme = "myapp"
-RouterConfig.defaultOpenHandler = { viewController, context in
-    navigationController.pushViewController(viewController, animated: true)
+Router.configure {
+    $0.scheme = "myapp"
+    $0.defaultOpenHandler = { viewController, context in
+        navigationController.pushViewController(viewController, animated: true)
+    }
 }
+Router.prepare()
 ```
+
+The optional `Router.prepare()` builds the table once on the main actor and freezes configuration. Otherwise the first call to `open`, `canOpen`, or `destination` does this automatically.
 
 RouteKit ignores configuration changes after routing begins. Set `RouterConfig.unhandledErrorHandler` before the first request to receive configuration and registration errors with a `nil` URL.
 
@@ -64,13 +69,10 @@ Invalid patterns are skipped. At the same priority, the first registration for a
 import RouteKit
 import UIKit
 
-@Route(patterns: [
-    .init("profile/:id"),
-    .init("profile/settings", priority: .high),
-])
+@Route("profile/:id", "user/:id", priority: .high)
 struct ProfileRoute: PageRoute {
     func destination(with context: RouteContext) -> UIViewController? {
-        guard let id = context.urlParams["id"] as? String else {
+        guard let id: Int = context.param("id") else {
             return nil
         }
         return ProfileViewController(id: id)
@@ -78,14 +80,27 @@ struct ProfileRoute: PageRoute {
 }
 ```
 
-`@Route` generates `static func register()` and places the route type in `__DATA_CONST,__routekit`. RouteKit scans that section and registers routes lazily on first use.
+Use `@Route("profile/:id")` for a single path. Aliases share a priority. For different priorities use `@Route(patterns: [.init("profile/:id"), .init("user/:id", priority: .high)])`.
+
+`context.param` preserves typed values and parses strings into types such as `Int`, `Double`, and `Bool`. Missing or invalid values return `nil` or the supplied default.
+
+```swift
+let page = context.param("page", default: 1)
+let animated = context.param("animated", default: true)
+```
+
+## Obtain a page without presenting it
+
+```swift
+let page = try await Router.destination("profile/42", params: ["source": "tab"])
+```
+
+Page requests run URL interceptors and middleware. RouteKit skips the page's `open` method and the default presenter. Interceptors and middleware can still show their own UI. Intercepted requests, actions, and missing destinations return `nil`. Unmatched routes and middleware errors throw.
 
 ## Action routes
 
 ```swift
-@Route(patterns: [
-    .init("session/logout")
-])
+@Route("session/logout")
 struct LogoutRoute: ActionRoute {
     func handle(with context: RouteContext) async throws -> Bool {
         await session.logout()

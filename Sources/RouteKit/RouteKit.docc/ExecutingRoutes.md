@@ -64,6 +64,19 @@ func stopRoute() {
 should use cancellation-aware async APIs or call `Task.checkCancellation()` during long
 operations. Cancellation resolves the nonthrowing execution as `false`.
 
+## Obtain a page without presenting it
+
+``Router/destination(_:params:)`` awaits URL interception and the page middleware chain.
+The terminal step only builds the destination. Interceptors and middleware may perform
+their own actions, including presenting login UI. Rejection, an intercepted request,
+an action route, or a missing page returns `nil`. Resolution and middleware errors propagate.
+
+```swift
+if let page = try await Router.destination("profile/42") {
+    navigationController.present(page, animated: true)
+}
+```
+
 ## Check availability
 
 Use ``Router/canOpen(_:)`` to check whether a URL can resolve:

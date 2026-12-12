@@ -45,14 +45,19 @@ import RouteKit
 
 ## 配置
 
-首次调用 `Router.open` 或 `Router.canOpen` 前，需要配置默认 URL scheme 和页面打开方式：
+在首次使用前集中配置路由。也可以继续直接设置 `RouterConfig` 的属性。
 
 ```swift
-RouterConfig.scheme = "myapp"
-RouterConfig.defaultOpenHandler = { viewController, context in
-    navigationController.pushViewController(viewController, animated: true)
+Router.configure {
+    $0.scheme = "myapp"
+    $0.defaultOpenHandler = { viewController, context in
+        navigationController.pushViewController(viewController, animated: true)
+    }
 }
+Router.prepare()
 ```
+
+可选的 `Router.prepare()` 在主线程同步建表并冻结配置，重复调用不会重新扫描。省略时，首次调用 `open`、`canOpen` 或 `destination` 会自动完成注册。
 
 路由开始工作后，RouteKit 会忽略后续配置变更。首次调用前可设置 `RouterConfig.unhandledErrorHandler` 接收配置和注册错误，此时回调中的 URL 为 `nil`。
 
@@ -64,13 +69,10 @@ RouteKit 会跳过无效声明。同一优先级下，匹配规则相同的路�
 import RouteKit
 import UIKit
 
-@Route(patterns: [
-    .init("profile/:id"),
-    .init("profile/settings", priority: .high),
-])
+@Route("profile/:id", "user/:id", priority: .high)
 struct ProfileRoute: PageRoute {
     func destination(with context: RouteContext) -> UIViewController? {
-        guard let id = context.urlParams["id"] as? String else {
+        guard let id: Int = context.param("id") else {
             return nil
         }
         return ProfileViewController(id: id)
@@ -78,14 +80,27 @@ struct ProfileRoute: PageRoute {
 }
 ```
 
-`@Route` 会生成 `static func register()`，并把路由类型写入 `__DATA_CONST,__routekit`。RouteKit 会在第一次使用时扫描该 section，完成懒注册。
+单个路径可以写成 `@Route("profile/:id")`。多个路径共用同一优先级。如需分别指定，使用 `@Route(patterns: [.init("profile/:id"), .init("user/:id", priority: .high)])`。
+
+`context.param` 优先读取原类型，也能将字符串解析成 `Int`、`Double`、`Bool` 等类型。参数缺失或解析失败时返回 `nil` 或指定的默认值。
+
+```swift
+let page = context.param("page", default: 1)
+let animated = context.param("animated", default: true)
+```
+
+## 只获取页面
+
+```swift
+let page = try await Router.destination("profile/42", params: ["source": "tab"])
+```
+
+页面仍经过 URL 拦截器和中间件。RouteKit 只构建页面，不调用页面的 `open` 或默认跳转逻辑。拦截器和中间件自身仍可能弹窗。请求被拦截、匹配到 Action 或页面未创建时返回 `nil`。未匹配到路由或中间件抛错时，错误传给调用方。
 
 ## Action 路由
 
 ```swift
-@Route(patterns: [
-    .init("session/logout")
-])
+@Route("session/logout")
 struct LogoutRoute: ActionRoute {
     func handle(with context: RouteContext) async throws -> Bool {
         await session.logout()

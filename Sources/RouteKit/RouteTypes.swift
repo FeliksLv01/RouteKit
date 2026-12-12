@@ -43,6 +43,27 @@ public final class RouteContext {
     /// Path, query, interceptor, and explicit parameters merged for this request.
     public let urlParams: [String: Any]
 
+    /// Reads a typed value, parsing string inputs with `LosslessStringConvertible`.
+    /// Boolean strings also accept `1` and `0`. Missing or invalid values return `nil`.
+    public func param<Value>(_ name: String) -> Value? {
+        guard let raw = urlParams[name] else { return nil }
+        if let value = raw as? Value { return value }
+        guard let text = raw as? String else { return nil }
+        if Value.self == Bool.self {
+            switch text.lowercased() {
+            case "1", "true": return true as? Value
+            case "0", "false": return false as? Value
+            default: return nil
+            }
+        }
+        return (Value.self as? any LosslessStringConvertible.Type)?.init(text) as? Value
+    }
+
+    /// Reads a typed parameter, evaluating the default only for missing or invalid values.
+    public func param<Value>(_ name: String, default fallback: @autoclosure () -> Value) -> Value {
+        param(name) ?? fallback()
+    }
+
     /// Creates a route context.
     /// - Parameters:
     ///   - url: The normalized route URL.
@@ -141,7 +162,7 @@ public protocol RouteMiddleware {
 @MainActor
 /// Global configuration applied to route registration and execution.
 ///
-/// Set configuration values before the first routing or availability request.
+/// Set configuration values before preparing or using the router.
 /// RouteKit freezes the configuration after routing begins.
 public enum RouterConfig {
     private static var configuredScheme: String?

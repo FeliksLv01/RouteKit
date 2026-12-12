@@ -42,3 +42,15 @@ public macro Route(
 /// Marks a route handler that provides a custom `static func register()` implementation.
 @attached(member, names: named(init), named(_routekit_route_item), named(_routekit_route_type_check))
 public macro Route() = #externalMacro(module: "RouteKitMacros", type: "RouteMacro")
+
+/// Registers one or more paths at the same priority.
+///
+/// Use `@Route("profile/:id", "user/:id", priority: .high)` for aliases.
+/// Use `@Route(patterns:)` when individual paths require different priorities.
+@attached(
+  member,
+  names: named(init), named(register), named(_routekit_route_item), named(_routekit_route_type_check)
+)
+public macro Route(
+  _ path: String, _ aliases: String..., priority: RoutePattern.Priority = .default
+) = #externalMacro(module: "RouteKitMacros", type: "RouteMacro")

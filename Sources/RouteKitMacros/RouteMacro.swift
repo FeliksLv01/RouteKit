@@ -72,8 +72,20 @@ public struct RouteMacro: MemberMacro {
     guard let arguments = node.arguments else {
       return nil
     }
-    guard case .argumentList(let argumentList) = arguments,
-      argumentList.count == 1,
+    guard case .argumentList(let argumentList) = arguments else {
+      throw RouteMacroError.invalidArguments
+    }
+    guard let first = argumentList.first else { return nil }
+    if first.label == nil {
+      let paths = argumentList.prefix { $0.label == nil }
+      let options = argumentList.dropFirst(paths.count)
+      guard options.isEmpty || (options.count == 1 && options.first?.label?.text == "priority") else {
+        throw RouteMacroError.invalidArguments
+      }
+      let priority = try parsePriority(options.first?.expression)
+      return paths.map { ($0.expression.trimmedDescription, priority) }
+    }
+    guard argumentList.count == 1,
       let patternsArgument = argumentList.first,
       patternsArgument.label?.text == "patterns",
       let array = patternsArgument.expression.as(ArrayExprSyntax.self)
@@ -99,23 +111,21 @@ public struct RouteMacro: MemberMacro {
         throw RouteMacroError.invalidPattern
       }
 
-      let priority: String
-      if let priorityExpression = call.arguments.first(where: { $0.label?.text == "priority" })?
-        .expression
-      {
-        guard let memberAccess = priorityExpression.as(MemberAccessExprSyntax.self) else {
-          throw RouteMacroError.invalidPriority
-        }
-        priority = memberAccess.declName.baseName.text
-        guard ["low", "default", "high"].contains(priority) else {
-          throw RouteMacroError.invalidPriority
-        }
-      } else {
-        priority = "default"
-      }
-
+      let priority = try parsePriority(call.arguments.first { $0.label?.text == "priority" }?.expression)
       return (patternArgument.expression.trimmedDescription, priority)
     }
+  }
+
+  private static func parsePriority(_ expression: ExprSyntax?) throws -> String {
+    guard let expression else { return "default" }
+    guard let member = expression.as(MemberAccessExprSyntax.self) else {
+      throw RouteMacroError.invalidPriority
+    }
+    let priority = member.declName.baseName.text
+    guard ["low", "default", "high"].contains(priority) else {
+      throw RouteMacroError.invalidPriority
+    }
+    return priority
   }
 
   private static func isInitCall(_ expression: ExprSyntax) -> Bool {
@@ -152,7 +162,7 @@ enum RouteMacroError: Error, CustomStringConvertible {
   var description: String {
     switch self {
     case .invalidArguments:
-      return "@Route expects a 'patterns' array."
+      return "@Route expects one or more paths or a 'patterns' array."
     case .invalidPattern:
       return "@Route patterns must use '.init(\"pattern\", priority: .default)'."
     case .invalidPriority:

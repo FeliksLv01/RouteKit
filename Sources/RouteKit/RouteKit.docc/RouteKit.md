@@ -14,7 +14,7 @@ import UIKit
 
 RouterConfig.scheme = "myapp"
 
-@Route(patterns: [.init("profile/:id")])
+@Route("profile/:id")
 struct ProfileRoute: PageRoute {
     func destination(with context: RouteContext) -> UIViewController? {
         guard let id = context.urlParams["id"] as? String else {
@@ -51,6 +51,7 @@ The package includes the macro declaration and compiler plugin. Applications onl
 
 ### Core API
 
+- ``Route(_:_:priority:)``
 - ``Route(patterns:)``
 - ``Route()``
 - ``RoutePattern``

@@ -207,7 +207,7 @@ final class RouterRuntime {
         RouterConfig.resetForTesting()
     }
 
-    private func ensureRegistered() throws {
+    func ensureRegistered() throws {
         switch state {
         case .registered:
             return

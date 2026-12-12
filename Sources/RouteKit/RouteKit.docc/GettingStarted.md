@@ -10,19 +10,20 @@ first time:
 ```swift
 import RouteKit
 
-RouterConfig.scheme = "myapp"
-RouterConfig.defaultOpenHandler = { viewController, context in
-    navigationController.pushViewController(viewController, animated: true)
+Router.configure {
+    $0.scheme = "myapp"
+    $0.defaultOpenHandler = { viewController, context in
+        navigationController.pushViewController(viewController, animated: true)
+    }
 }
-RouterConfig.unhandledErrorHandler = { error, url in
-    logger.error("Route failed: \(String(describing: url)), \(error)")
-}
+Router.prepare()
 ```
 
 ``RouterConfig/scheme`` lets callers use a relative string such as `profile/42`. A fully
 qualified URL such as `myapp://profile/42` can be opened without a default scheme.
 
-RouteKit freezes ``RouterConfig`` when the first route is resolved or checked. Configure
+``Router/prepare()`` performs optional synchronous registration on the main actor.
+Repeated calls reuse the table. Configuration freezes on preparation or first use. Configure
 the scheme, normalizer, interceptors, middleware, and handlers before that point. Later writes are ignored and reported to
 ``RouterConfig/unhandledErrorHandler`` with a `nil` URL.
 
