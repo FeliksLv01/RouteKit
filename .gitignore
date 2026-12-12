@@ -4,6 +4,5 @@
 DerivedData/
 Derived/
 *.xcodeproj/
-Pods/
 *.xcworkspace
 xcuserdata/

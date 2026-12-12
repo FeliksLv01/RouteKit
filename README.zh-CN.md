@@ -39,33 +39,9 @@ dependencies: [
 
 然后将 `RouteKit` library product 添加到 iOS target。SwiftPM 会自动构建库内置的宏 target。
 
-## CocoaPods
-
-```ruby
-pod 'RouteKit'
-```
-
-如果其他 Pod target 通过直接或传递依赖使用 `@Route`，请把 `Scripts/route_kit_swift_flags.rb` 复制到应用仓库，并在 Podfile 中加载：
-
-```ruby
-require_relative 'Scripts/route_kit_swift_flags'
-
-post_install do |installer|
-  inject_route_kit_swift_flags_if_needed(installer)
-end
-```
-
-脚本只会为直接或间接依赖 RouteKit 的 Pod target 注入编译器插件参数；应用 target 使用的同类参数由 podspec 提供。
-
-如果私有 Specs 仓库中包含 `RouteKit`，请在 Podfile 中将私有源放在公共 Specs 源之前。
-
-两种依赖方式下，业务代码都只需导入 RouteKit：
-
 ```swift
 import RouteKit
 ```
-
-`@Route` 的声明、实现和 CocoaPods 使用的预编译插件都包含在 RouteKit 中，不需要安装或配置 TKMacros。
 
 ## 配置
 

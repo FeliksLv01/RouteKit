@@ -39,33 +39,9 @@ dependencies: [
 
 Then add the `RouteKit` library product to your iOS target. SwiftPM builds the bundled macro target automatically.
 
-## CocoaPods
-
-```ruby
-pod 'RouteKit'
-```
-
-If another Pod target uses `@Route` through a direct or transitive dependency on RouteKit, copy `Scripts/route_kit_swift_flags.rb` into your application repository and load it from the Podfile:
-
-```ruby
-require_relative 'Scripts/route_kit_swift_flags'
-
-post_install do |installer|
-  inject_route_kit_swift_flags_if_needed(installer)
-end
-```
-
-The script adds the compiler-plugin flags only to Pod targets that depend on RouteKit. The application target receives the same flags from the podspec.
-
-If your private Specs repository contains `RouteKit`, place that source before the public Specs source in your Podfile.
-
-Both package managers expose the complete API through one import:
-
 ```swift
 import RouteKit
 ```
-
-The `@Route` declaration, implementation, and prebuilt CocoaPods compiler plugin are bundled with RouteKit. TKMacros is not required.
 
 ## Configuration
 
