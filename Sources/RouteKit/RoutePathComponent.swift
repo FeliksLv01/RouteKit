@@ -1,62 +1,49 @@
-/// One parsed component from a route registration pattern.
-enum RoutePathComponent: ExpressibleByStringInterpolation, CustomStringConvertible, Sendable, Hashable {
+/// One validated component of a registration pattern.
+enum RoutePathComponent: Sendable {
     case constant(String)
-
     case parameter(String)
-
-    case partialParameter(template: String, components: [Substring], parameters: [Substring])
-
+    case partial(Partial)
     case anything
-
     case catchall
 
-    init(stringLiteral value: String) {
-        if value.starts(with: ":") && value.firstIndex(of: "{") != nil {
-            var components: [Substring] = []
-            var parameters: [Substring] = []
-
-            var inBraces = false
-
-            for index in value.indices.dropFirst() {
-                let char = value[index]
-                switch char {
-                case "{":
-                    inBraces = true
-                    parameters.append("")
-                    components.append("")
-                case "}":
-                    inBraces = false
-                    if value.index(after: index) < value.endIndex { components.append("") }
-                default:
-                    if inBraces {
-                        if parameters.isEmpty { parameters.append(.init()) }
-                        parameters[parameters.index(before: parameters.endIndex)].append(char)
-                    } else {
-                        if components.isEmpty { components.append(.init()) }
-                        components[components.index(before: components.endIndex)].append(char)
-                    }
-                }
-            }
-            if inBraces { preconditionFailure("Unclosed '{' in path component literal: \(value)") }
-            self = .partialParameter(template: .init(value.dropFirst()), components: components, parameters: parameters)
-        } else if value.starts(with: ":") {
-            self = .parameter(.init(value.dropFirst()))
-        } else if value == "*" {
-            self = .anything
-        } else if value == "**" {
-            self = .catchall
-        } else {
-            self = .constant(value)
-        }
+    struct Partial: Sendable {
+        let literals: [String]
+        let names: [String]
     }
 
-    var description: String {
-        switch self {
-        case .anything: "*"
-        case .catchall: "**"
-        case .parameter(let name): ":" + name
-        case .constant(let constant): constant
-        case .partialParameter(let template, _, _): template
+    init(_ value: String, pattern: String) throws {
+        switch value {
+        case "*": self = .anything
+        case "**": self = .catchall
+        default:
+            guard value.hasPrefix(":") else {
+                self = .constant(value)
+                return
+            }
+            var remaining = value.dropFirst()
+            guard !remaining.isEmpty else { throw RouteError.invalidPattern(pattern) }
+            var names: [String] = []
+            var literals: [String] = []
+            while let start = remaining.firstIndex(of: "{") {
+                let literal = remaining[..<start]
+                guard !literal.contains("}"), names.isEmpty || !literal.isEmpty,
+                    let end = remaining[start...].firstIndex(of: "}")
+                else { throw RouteError.invalidPattern(pattern) }
+                let name = remaining[remaining.index(after: start)..<end]
+                guard !name.isEmpty, !name.contains("{"), !names.contains(String(name)) else {
+                    throw RouteError.invalidPattern(pattern)
+                }
+                literals.append(String(literal))
+                names.append(String(name))
+                remaining = remaining[remaining.index(after: end)...]
+            }
+            guard !remaining.contains("}") else { throw RouteError.invalidPattern(pattern) }
+            if names.isEmpty {
+                self = .parameter(String(remaining))
+            } else {
+                literals.append(String(remaining))
+                self = .partial(Partial(literals: literals, names: names))
+            }
         }
     }
 }

@@ -45,6 +45,20 @@ RouteKit searches ``RoutePriority/high``, ``RoutePriority/default``, and
 ``RoutePriority/low`` tables in that order. Priority chooses a handler; if the selected
 handler returns `false`, RouteKit does not retry a lower-priority match.
 
+## Registration diagnostics
+
+Install ``RouterConfig/unhandledErrorHandler`` before routing begins to receive registration
+errors with a `nil` URL. RouteKit skips invalid patterns and publishes the valid routes
+before reporting these errors. Place `**` last and give each capture within a partial
+segment a distinct name.
+
+Patterns can share a parameter position and use different names when their remaining
+segments differ. For example, `user/:id/detail` and `user/:userId/settings` each expose
+their own key. At the same priority, `user/:other/detail` would conflict with the first
+pattern. RouteKit keeps the first registration and reports both handler types.
+Automatic discovery orders handlers by their fully qualified type names. Within each
+handler, declaration order determines which registration wins.
+
 ## Custom registration
 
 Use the argument-free `@Route` form when a handler needs to calculate its pattern:

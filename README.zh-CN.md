@@ -54,7 +54,9 @@ RouterConfig.defaultOpenHandler = { viewController, context in
 }
 ```
 
-路由开始工作后，配置将被冻结。
+路由开始工作后，RouteKit 会忽略后续配置变更。首次调用前可设置 `RouterConfig.unhandledErrorHandler` 接收配置和注册错误，此时回调中的 URL 为 `nil`。
+
+RouteKit 会跳过无效声明。同一优先级下，匹配规则相同的路由保留首条注册。例如，`user/:id/detail` 与 `user/:other/detail` 冲突，但可以和 `user/:userId/settings` 共存。
 
 ## 页面路由
 

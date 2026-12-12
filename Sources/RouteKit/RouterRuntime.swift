@@ -1,28 +1,30 @@
 import Foundation
 
-struct RouteID: Hashable, Sendable {
-    let rawValue: Int
-}
-
 @MainActor
 final class RouterRuntime {
     static let shared = RouterRuntime()
 
     private enum RegistrationState {
         case idle
-        case registering
-        case registered
-        case failed(any Error)
+        case registering(Registration)
+        case registered([RouteTrie<Handler>])
     }
 
-    private struct RouteDefinition {
-        let handlerType: any RouteHandler.Type
-    }
+    private typealias Handler = any RouteHandler.Type
 
-    private struct RouteTable {
-        let high: RouteTrie<RouteID>
-        let normal: RouteTrie<RouteID>
-        let low: RouteTrie<RouteID>
+    private final class Registration {
+        let high = RouteTrieBuilder<Handler>()
+        let normal = RouteTrieBuilder<Handler>()
+        let low = RouteTrieBuilder<Handler>()
+        var errors: [any Error] = []
+
+        func builder(for priority: RoutePriority) -> RouteTrieBuilder<Handler> {
+            switch priority {
+            case .high: high
+            case .default: normal
+            case .low: low
+            }
+        }
     }
 
     private final class InFlight {
@@ -35,12 +37,6 @@ final class RouterRuntime {
     }
 
     private var state: RegistrationState = .idle
-    private var highBuilder = RouteTrieBuilder<RouteID>()
-    private var normalBuilder = RouteTrieBuilder<RouteID>()
-    private var lowBuilder = RouteTrieBuilder<RouteID>()
-    private var definitions: [RouteID: RouteDefinition] = [:]
-    private var routeTable: RouteTable?
-    private var nextRouteID = 0
     private var inFlight: [UUID: InFlight] = [:]
     private var testRouteTypes: [any RouteHandler.Type]?
     private let maxURLInterceptorRewrites = 3
@@ -48,25 +44,19 @@ final class RouterRuntime {
     private init() {}
 
     func register(pattern: String, priority: RoutePriority, handlerType: any RouteHandler.Type) {
-        guard case .registering = state else {
-            assertionFailure("Routes can only be registered during lazy registration")
+        guard case .registering(let registration) = state else {
+            RouterConfig.report(RouteError.registrationFailed)
             return
         }
         do {
             let components = try patternComponents(pattern)
-            let routeID = RouteID(rawValue: nextRouteID)
-            nextRouteID += 1
-            definitions[routeID] = RouteDefinition(handlerType: handlerType)
-            switch priority {
-            case .high:
-                highBuilder.register(routeID, at: components)
-            case .default:
-                normalBuilder.register(routeID, at: components)
-            case .low:
-                lowBuilder.register(routeID, at: components)
+            if let previous = registration.builder(for: priority).register(handlerType, at: components) {
+                registration.errors.append(RouteError.duplicatePattern(
+                    pattern, existing: previous, rejected: handlerType
+                ))
             }
         } catch {
-            state = .failed(error)
+            registration.errors.append(error)
         }
     }
 
@@ -147,20 +137,15 @@ final class RouterRuntime {
 
     private func resolve(url: URL, params: [String: Any]) throws -> Resolution {
         let path = routePath(url)
-        guard let (routeID, captured) = matchedRoute(path: path),
-            let definition = definitions[routeID]
-        else {
+        guard let (handlerType, captured) = matchedRoute(path: path) else {
             throw RouteError.notFound(url)
         }
-        var urlParams: [String: Any] = [:]
-        for name in captured.allNames {
-            urlParams[name] = captured.get(name)
-        }
+        var urlParams: [String: Any] = captured.values
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.forEach { item in
             urlParams[item.name] = item.value ?? ""
         }
         urlParams.merge(params) { _, explicit in explicit }
-        return .route(definition.handlerType, RouteContext(url: url, urlParams: urlParams))
+        return .route(handlerType, RouteContext(url: url, urlParams: urlParams))
     }
 
     func canResolve(_ input: any URLConvertible) -> Bool {
@@ -169,13 +154,8 @@ final class RouterRuntime {
             let url = try routeURL(input)
             let intercepted = try applyURLInterceptors(originalURL: url, url: url, params: [:], isDryRun: true)
             switch intercepted {
-            case .route(let interceptedURL, let interceptedParams):
-                switch try resolve(url: interceptedURL, params: interceptedParams) {
-                case .route:
-                    return true
-                case .handled(let handled):
-                    return handled
-                }
+            case .route(let interceptedURL, _):
+                return matchedRoute(path: routePath(interceptedURL)) != nil
             case .handled(let handled):
                 return handled
             }
@@ -223,12 +203,6 @@ final class RouterRuntime {
         inFlight.values.forEach { $0.task?.cancel() }
         inFlight = [:]
         state = .idle
-        highBuilder = RouteTrieBuilder<RouteID>()
-        normalBuilder = RouteTrieBuilder<RouteID>()
-        lowBuilder = RouteTrieBuilder<RouteID>()
-        definitions = [:]
-        routeTable = nil
-        nextRouteID = 0
         testRouteTypes = routeTypes
         RouterConfig.resetForTesting()
     }
@@ -239,20 +213,17 @@ final class RouterRuntime {
             return
         case .registering:
             throw RouteError.registrationReentered
-        case .failed(let error):
-            throw error
         case .idle:
             break
         }
-        state = .registering
+        let registration = Registration()
+        state = .registering(registration)
         RouterConfig.freeze()
         let routeTypes = testRouteTypes ?? RouteSectionReader.routeTypes()
-        for routeType in routeTypes {
-            routeType.register()
-            if case .failed(let error) = state { throw error }
-        }
-        routeTable = RouteTable(high: highBuilder.build(), normal: normalBuilder.build(), low: lowBuilder.build())
-        state = .registered
+        for routeType in routeTypes { routeType.register() }
+        state = .registered([registration.high.build(), registration.normal.build(), registration.low.build()])
+        // Publish the complete table before diagnostics can reenter routing.
+        for error in registration.errors { RouterConfig.report(error) }
     }
 
     private func routeURL(_ input: any URLConvertible) throws -> URL {
@@ -278,9 +249,17 @@ final class RouterRuntime {
         let scheme = String(value[..<separator.lowerBound]).lowercased()
         let remainder = value[separator.upperBound...].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
         let segments = remainder.split(separator: "/", omittingEmptySubsequences: true)
-        guard let host = segments.first else { throw RouteError.invalidPattern(pattern) }
-        return [.constant(scheme), RoutePathComponent(stringLiteral: String(host).lowercased())]
-            + segments.dropFirst().map { RoutePathComponent(stringLiteral: String($0)) }
+        guard !scheme.isEmpty, let host = segments.first else { throw RouteError.invalidPattern(pattern) }
+        var result: [RoutePathComponent] = [.constant(scheme)]
+        for index in segments.indices {
+            let value = index == segments.startIndex ? host.lowercased() : String(segments[index])
+            let component = try RoutePathComponent(value, pattern: pattern)
+            if case .catchall = component, index != segments.index(before: segments.endIndex) {
+                throw RouteError.invalidPattern(pattern)
+            }
+            result.append(component)
+        }
+        return result
     }
 
     private func routePath(_ url: URL) -> [String] {
@@ -289,13 +268,10 @@ final class RouterRuntime {
             + path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
     }
 
-    private func matchedRoute(path: [String]) -> (RouteID, RouteMatchParameters)? {
-        guard let routeTable else { return nil }
-        for router in [routeTable.high, routeTable.normal, routeTable.low] {
-            var parameters = RouteMatchParameters()
-            if let routeID = router.route(path: path, parameters: &parameters) {
-                return (routeID, parameters)
-            }
+    private func matchedRoute(path: [String]) -> (Handler, RouteMatchParameters)? {
+        guard case .registered(let routeTable) = state else { return nil }
+        for router in routeTable {
+            if let match = router.route(path: path) { return match }
         }
         return nil
     }

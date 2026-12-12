@@ -23,7 +23,8 @@ RouterConfig.unhandledErrorHandler = { error, url in
 qualified URL such as `myapp://profile/42` can be opened without a default scheme.
 
 RouteKit freezes ``RouterConfig`` when the first route is resolved or checked. Configure
-the scheme, normalizer, interceptors, middleware, and handlers before that point.
+the scheme, normalizer, interceptors, middleware, and handlers before that point. Later writes are ignored and reported to
+``RouterConfig/unhandledErrorHandler`` with a `nil` URL.
 
 ## Declare a page route
 

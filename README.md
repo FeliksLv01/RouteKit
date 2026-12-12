@@ -54,7 +54,9 @@ RouterConfig.defaultOpenHandler = { viewController, context in
 }
 ```
 
-The configuration is frozen after routing begins.
+RouteKit ignores configuration changes after routing begins. Set `RouterConfig.unhandledErrorHandler` before the first request to receive configuration and registration errors with a `nil` URL.
+
+Invalid patterns are skipped. At the same priority, the first registration for a matching path shape wins. For example, `user/:id/detail` conflicts with `user/:other/detail`, but can coexist with `user/:userId/settings`.
 
 ## Page routes
 

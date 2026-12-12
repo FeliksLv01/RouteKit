@@ -21,6 +21,10 @@ public enum RouteError: Error {
     case notFound(URL)
     /// A registered route pattern is malformed.
     case invalidPattern(String)
+    /// A pattern at this priority already resolves to the existing handler.
+    case duplicatePattern(String, existing: Any.Type, rejected: Any.Type)
+    /// A configuration change was ignored because routing has already begun.
+    case configurationFrozen
     /// Route registration recursively entered itself.
     case registrationReentered
     /// Automatic route registration could not be completed.
@@ -181,7 +185,8 @@ public enum RouterConfig {
         set { update { configuredDefaultOpenHandler = newValue } }
     }
 
-    /// Receives errors from the nonthrowing route API.
+    /// Receives nonthrowing execution errors and configuration or registration diagnostics.
+    /// Diagnostics without a request URL pass `nil`. Install this handler before routing begins.
     public static var unhandledErrorHandler: @MainActor (any Error, URL?) -> Void {
         get { configuredUnhandledErrorHandler }
         set { update { configuredUnhandledErrorHandler = newValue } }
@@ -201,8 +206,20 @@ public enum RouterConfig {
         configuredUnhandledErrorHandler = { _, _ in }
     }
 
+    private static var reportingDiagnostic = false
+
+    static func report(_ error: any Error) {
+        guard !reportingDiagnostic else { return }
+        reportingDiagnostic = true
+        defer { reportingDiagnostic = false }
+        configuredUnhandledErrorHandler(error, nil)
+    }
+
     private static func update(_ body: () -> Void) {
-        precondition(!isFrozen, "RouterConfig cannot be changed after the first open or canOpen")
+        guard !isFrozen else {
+            report(RouteError.configurationFrozen)
+            return
+        }
         body()
     }
 }

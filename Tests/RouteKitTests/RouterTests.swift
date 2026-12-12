@@ -99,22 +99,26 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(context?.urlParams["name"] as? String, "report")
     }
 
-    func testTriePrefersConstantAndBacktracksToWildcard() {
-        var builder = RouteTrieBuilder<Int>()
-        builder.register(1, at: ["users", ":id", "settings"])
-        builder.register(2, at: ["users", "me", "profile"])
-        builder.register(3, at: ["users", "*", "activity"])
+    func testTriePrefersConstantAndBacktracksToWildcard() throws {
+        let builder = RouteTrieBuilder<Int>()
+        func components(_ pattern: String) throws -> [RoutePathComponent] {
+            try pattern.split(separator: "/").map { try RoutePathComponent(String($0), pattern: pattern) }
+        }
+        XCTAssertNil(builder.register(1, at: try components("users/:id/settings")))
+        XCTAssertNil(builder.register(2, at: try components("users/me/profile")))
+        XCTAssertNil(builder.register(3, at: try components("users/*/activity")))
         let router = builder.build()
+        XCTAssertNil(builder.register(4, at: try components("new")))
+        XCTAssertNil(router.route(path: ["new"]))
+        XCTAssertEqual(router.route(path: ["users", "me", "profile"])?.output, 2)
 
-        var parameters = RouteMatchParameters()
-        XCTAssertEqual(router.route(path: ["users", "me", "profile"], parameters: &parameters), 2)
+        let settings = try XCTUnwrap(router.route(path: ["users", "alice", "settings"]))
+        XCTAssertEqual(settings.output, 1)
+        XCTAssertEqual(settings.parameters.values["id"] as? String, "alice")
 
-        parameters = RouteMatchParameters()
-        XCTAssertEqual(router.route(path: ["users", "alice", "settings"], parameters: &parameters), 1)
-        XCTAssertEqual(parameters.get("id"), "alice")
-
-        parameters = RouteMatchParameters()
-        XCTAssertEqual(router.route(path: ["users", "me", "activity"], parameters: &parameters), 3)
+        let activity = try XCTUnwrap(router.route(path: ["users", "me", "activity"]))
+        XCTAssertEqual(activity.output, 3)
+        XCTAssertTrue(activity.parameters.values.isEmpty)
     }
 
     func testAsyncActionIsRetainedUntilCompletionWhenExecutionIsDiscarded() async {
