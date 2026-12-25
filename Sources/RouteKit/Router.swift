@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 
 @MainActor
 /// Resolves and opens registered URL routes.
@@ -32,7 +32,7 @@ public enum Router {
     /// Resolution errors and middleware errors propagate to the caller.
     public static func destination(
         _ url: any URLConvertible, params: [String: Any]? = nil
-    ) async throws -> UIViewController? {
+    ) async throws -> RouteViewController? {
         try Task.checkCancellation()
         guard case .route(let type, let context) = try RouterRuntime.shared.resolve(
             url, params: params ?? [:], appliesURLInterceptors: true
@@ -157,7 +157,7 @@ public enum Router {
 @MainActor
 private final class DestinationResponder: RouteResponder {
     private let type: any PageRoute.Type
-    private(set) var page: UIViewController?
+    private(set) var page: RouteViewController?
 
     init(_ type: any PageRoute.Type) {
         self.type = type

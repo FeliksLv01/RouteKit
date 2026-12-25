@@ -6,11 +6,11 @@ Integrate RouteKit with Swift Package Manager.
 
 - iOS 13 or later
 - Mac Catalyst 13 or later
+- macOS 10.15 or later
 - Swift 6 or later
 
-RouteKit's runtime imports UIKit. Native macOS is not a supported application platform.
-The package has a macOS deployment target only because Swift compiler plugins
-run on the build host.
+Page routes use UIKit on iOS and Mac Catalyst, and AppKit on macOS.
+For macOS, select a revision that includes AppKit support. Versions through 0.1.0 support UIKit only.
 
 ## Swift Package Manager
 

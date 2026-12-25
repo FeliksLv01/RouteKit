@@ -1,6 +1,6 @@
 # ``RouteKit``
 
-Build declarative URL routing for UIKit applications with automatic macro registration.
+Build declarative URL routing for UIKit and AppKit applications with automatic macro registration.
 
 ## Overview
 
@@ -10,13 +10,12 @@ RouteKit maps URLs to page destinations or asynchronous actions. Declare a handl
 
 ```swift
 import RouteKit
-import UIKit
 
 RouterConfig.scheme = "myapp"
 
 @Route("profile/:id")
 struct ProfileRoute: PageRoute {
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         guard let id = context.urlParams["id"] as? String else {
             return nil
         }
@@ -30,8 +29,8 @@ Router.open("profile/42")
 The package includes the macro declaration and compiler plugin. Applications only import
 `RouteKit`; there is no separate macro dependency.
 
-> Important: RouteKit supports iOS 13 and Mac Catalyst 13 or later. Its page-routing API
-> uses UIKit and does not support native macOS applications.
+RouteKit supports iOS 13+, Mac Catalyst 13+, and macOS 10.15+. Page routes use
+``RouteViewController`` to represent the platform's native view controller.
 
 ## Topics
 
@@ -60,4 +59,5 @@ The package includes the macro declaration and compiler plugin. Applications onl
 - ``RouteContext``
 - ``RouteExecution``
 - ``PageRoute``
+- ``RouteViewController``
 - ``ActionRoute``

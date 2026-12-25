@@ -73,7 +73,11 @@ an action route, or a missing page returns `nil`. Resolution and middleware erro
 
 ```swift
 if let page = try await Router.destination("profile/42") {
-    navigationController.present(page, animated: true)
+    #if os(macOS)
+    presenter.presentAsSheet(page)
+    #else
+    presenter.present(page, animated: true)
+    #endif
 }
 ```
 

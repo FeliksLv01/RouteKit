@@ -12,9 +12,6 @@ import RouteKit
 
 Router.configure {
     $0.scheme = "myapp"
-    $0.defaultOpenHandler = { viewController, context in
-        navigationController.pushViewController(viewController, animated: true)
-    }
 }
 Router.prepare()
 ```
@@ -34,7 +31,7 @@ Conform a type to ``PageRoute`` and annotate it with `@Route`:
 ```swift
 @Route(patterns: [.init("profile/:id")])
 struct ProfileRoute: PageRoute {
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         guard let id = context.urlParams["id"] as? String else {
             return nil
         }
@@ -46,9 +43,17 @@ struct ProfileRoute: PageRoute {
 The macro synthesizes the route initializer and registration code. RouteKit discovers
 annotated handlers automatically the first time routing begins.
 
-The default implementation of ``PageRoute/open(_:context:)`` forwards a non-`nil`
-destination to ``RouterConfig/defaultOpenHandler``. Override it when a route needs to
-present, replace a navigation stack, or perform another transition.
+The ``RouteViewController`` alias resolves to `UIViewController` on iOS and Mac Catalyst
+and `NSViewController` on macOS. Existing UIKit routes can keep their original signatures.
+
+UIKit pushes the page onto the active navigation stack when available. AppKit presents
+a sheet from the key window's content controller. If there is no key window, it uses
+the main window. The built-in AppKit presenter declines the request when there is no
+host controller, the window already has a sheet, or the window itself is a sheet.
+
+Set ``RouterConfig/defaultOpenHandler`` during configuration to customize presentation
+across routes. To report whether a specific transition succeeded, override
+``PageRoute/open(_:context:)`` and return the result.
 
 ## Declare an action route
 
@@ -72,7 +77,7 @@ Await the throwing API when the caller owns error handling:
 let handled = try await Router.open("profile/42")
 ```
 
-Use the nonthrowing API from synchronous UIKit code:
+Use the nonthrowing API from synchronous code.
 
 ```swift
 let execution = Router.open("session/logout")

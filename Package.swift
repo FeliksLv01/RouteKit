@@ -8,7 +8,6 @@ let package = Package(
     platforms: [
         .iOS(.v13),
         .macCatalyst(.v13),
-        // Required by the SwiftSyntax compiler-plugin host, not runtime support.
         .macOS(.v10_15),
     ],
     products: [
