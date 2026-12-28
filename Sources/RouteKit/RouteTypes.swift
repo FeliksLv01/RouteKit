@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// The matching priority of a registered route pattern.
 public enum RoutePriority: Int, Sendable {
@@ -169,7 +168,7 @@ public enum RouterConfig {
     private static var configuredNormalizer: (any RouteNormalizer)?
     private static var configuredURLInterceptors: [any RouteURLInterceptor] = []
     private static var configuredMiddlewares: [any RouteMiddleware] = []
-    private static var configuredDefaultOpenHandler: @MainActor (UIViewController, RouteContext) -> Void = DefaultPageOpener.open
+    private static var configuredDefaultOpenHandler: (@MainActor (RouteViewController, RouteContext) -> Void)?
     private static var configuredUnhandledErrorHandler: @MainActor (any Error, URL?) -> Void = { _, _ in }
 
     static var isFrozen = false
@@ -200,10 +199,20 @@ public enum RouterConfig {
 
     /// Opens a destination produced by a ``PageRoute``.
     ///
-    /// The default implementation pushes from the current key window's top navigation controller when available.
-    public static var defaultOpenHandler: @MainActor (UIViewController, RouteContext) -> Void {
-        get { configuredDefaultOpenHandler }
+    /// UIKit pushes onto the key window's active navigation stack when available.
+    /// AppKit presents a sheet from the key window or, if there is no key window, the main window.
+    /// Set this handler before registration to choose a different presentation strategy.
+    public static var defaultOpenHandler: @MainActor (RouteViewController, RouteContext) -> Void {
+        get { configuredDefaultOpenHandler ?? { page, _ in _ = DefaultPageOpener.open(page) } }
         set { update { configuredDefaultOpenHandler = newValue } }
+    }
+
+    fileprivate static func openPage(_ page: RouteViewController, context: RouteContext) -> Bool {
+        guard let handler = configuredDefaultOpenHandler else {
+            return DefaultPageOpener.open(page)
+        }
+        handler(page, context)
+        return true
     }
 
     /// Receives nonthrowing execution errors and configuration or registration diagnostics.
@@ -223,7 +232,7 @@ public enum RouterConfig {
         configuredNormalizer = nil
         configuredURLInterceptors = []
         configuredMiddlewares = []
-        configuredDefaultOpenHandler = DefaultPageOpener.open
+        configuredDefaultOpenHandler = nil
         configuredUnhandledErrorHandler = { _, _ in }
     }
 
@@ -242,35 +251,6 @@ public enum RouterConfig {
             return
         }
         body()
-    }
-}
-
-@MainActor
-private enum DefaultPageOpener {
-    static func open(_ page: UIViewController, context: RouteContext) {
-        guard let root = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?
-            .rootViewController else { return }
-        let top = topViewController(from: root)
-        guard let navigationController = (top as? UINavigationController) ?? top.navigationController else { return }
-        navigationController.pushViewController(page, animated: true)
-    }
-
-    private static func topViewController(from viewController: UIViewController) -> UIViewController {
-        if let presented = viewController.presentedViewController {
-            return topViewController(from: presented)
-        }
-        if let navigationController = viewController as? UINavigationController,
-           let visible = navigationController.visibleViewController {
-            return topViewController(from: visible)
-        }
-        if let tabBarController = viewController as? UITabBarController,
-           let selected = tabBarController.selectedViewController {
-            return topViewController(from: selected)
-        }
-        return viewController
     }
 }
 
@@ -307,23 +287,23 @@ public extension RouteHandler {
 }
 
 @MainActor
-/// A route that creates and opens a UIKit view controller.
+/// A route that creates and opens a platform view controller.
 public protocol PageRoute: RouteHandler {
     /// Creates the destination for a matched route context.
-    func destination(with context: RouteContext) -> UIViewController?
+    func destination(with context: RouteContext) -> RouteViewController?
     /// Presents or otherwise handles a destination.
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool
 }
 
 public extension PageRoute {
     /// Returns no destination by default.
-    func destination(with context: RouteContext) -> UIViewController? { nil }
+    func destination(with context: RouteContext) -> RouteViewController? { nil }
 
     /// Opens a non-`nil` destination through ``RouterConfig/defaultOpenHandler``.
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    /// On macOS the built-in presenter returns `false` if it cannot present a sheet.
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         guard let page else { return false }
-        RouterConfig.defaultOpenHandler(page, context)
-        return true
+        return RouterConfig.openPage(page, context: context)
     }
 }
 

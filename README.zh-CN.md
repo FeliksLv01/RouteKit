@@ -20,9 +20,10 @@ README 提供常用功能概览；DocC catalog 包含完整指南和自动生成
 
 - iOS 13.0+
 - Mac Catalyst 13.0+
+- macOS 10.15+
 - Swift 6.0+
 
-RouteKit 的页面路由依赖 UIKit，不支持 macOS。SwiftPM 只会把内部 `RouteKitMacros` target 作为开发主机上的编译器插件构建。
+iOS 和 Mac Catalyst 的页面路由使用 UIKit，原生 macOS 使用 AppKit。
 
 ## Swift Package Manager
 
@@ -32,12 +33,14 @@ RouteKit 的页面路由依赖 UIKit，不支持 macOS。SwiftPM 只会把内部
 dependencies: [
     .package(
         url: "https://github.com/FeliksLv01/RouteKit.git",
-        from: "0.0.1"
+        from: "0.1.1"
     )
 ]
 ```
 
-然后将 `RouteKit` library product 添加到 iOS target。SwiftPM 会自动构建库内置的宏 target。
+从 0.1.1 起支持原生 macOS。
+
+将 `RouteKit` library product 添加到应用 target。SwiftPM 会自动构建库内置的宏 target。
 
 ```swift
 import RouteKit
@@ -50,9 +53,6 @@ import RouteKit
 ```swift
 Router.configure {
     $0.scheme = "myapp"
-    $0.defaultOpenHandler = { viewController, context in
-        navigationController.pushViewController(viewController, animated: true)
-    }
 }
 Router.prepare()
 ```
@@ -65,13 +65,16 @@ RouteKit 会跳过无效声明。同一优先级下，匹配规则相同的路�
 
 ## 页面路由
 
+`RouteViewController` 在 iOS 和 Mac Catalyst 上是 `UIViewController` 的别名，在 macOS 上是 `NSViewController` 的别名。现有 UIKit 路由可以保留原来的方法签名。
+
+UIKit 默认将页面推入当前导航栈。AppKit 默认从键窗口（key window）弹出 sheet，没有键窗口时使用主窗口。没有可用窗口或内容控制器时，默认路由会拒绝请求。窗口已有 sheet 或本身就是 sheet 时，也会拒绝请求。如需自行管理窗口或导航，可在首次路由前配置 `RouterConfig.defaultOpenHandler`。
+
 ```swift
 import RouteKit
-import UIKit
 
 @Route("profile/:id", "user/:id", priority: .high)
 struct ProfileRoute: PageRoute {
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         guard let id: Int = context.param("id") else {
             return nil
         }

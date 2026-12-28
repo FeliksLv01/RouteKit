@@ -20,9 +20,10 @@ The README is a practical overview. The DocC catalog contains the complete guide
 
 - iOS 13.0+
 - Mac Catalyst 13.0+
+- macOS 10.15+
 - Swift 6.0+
 
-RouteKit's page-routing API depends on UIKit and does not support macOS. SwiftPM builds the internal `RouteKitMacros` target only as a compiler plugin for the development host.
+Page routes use UIKit on iOS and Mac Catalyst, and AppKit on native macOS.
 
 ## Swift Package Manager
 
@@ -32,12 +33,14 @@ Add RouteKit in Xcode under Package Dependencies, or declare it in `Package.swif
 dependencies: [
     .package(
         url: "https://github.com/FeliksLv01/RouteKit.git",
-        from: "0.0.1"
+        from: "0.1.1"
     )
 ]
 ```
 
-Then add the `RouteKit` library product to your iOS target. SwiftPM builds the bundled macro target automatically.
+Native macOS support is available from version 0.1.1.
+
+Add the `RouteKit` library product to your app target. SwiftPM builds the bundled macro target automatically.
 
 ```swift
 import RouteKit
@@ -50,9 +53,6 @@ Group settings before first use or set the same properties directly on `RouterCo
 ```swift
 Router.configure {
     $0.scheme = "myapp"
-    $0.defaultOpenHandler = { viewController, context in
-        navigationController.pushViewController(viewController, animated: true)
-    }
 }
 Router.prepare()
 ```
@@ -65,13 +65,16 @@ Invalid patterns are skipped. At the same priority, the first registration for a
 
 ## Page routes
 
+`RouteViewController` is a type alias for `UIViewController` on iOS and Mac Catalyst and `NSViewController` on macOS. Existing UIKit routes can keep their original signatures.
+
+UIKit pushes onto the active navigation stack when available. AppKit presents a sheet from the key window, falling back to the main window when there is no key window. The default route declines the request if there is no host window or content controller, or if the window already has a sheet or is itself a sheet. Set `RouterConfig.defaultOpenHandler` before routing to use your own window or navigation logic.
+
 ```swift
 import RouteKit
-import UIKit
 
 @Route("profile/:id", "user/:id", priority: .high)
 struct ProfileRoute: PageRoute {
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         guard let id: Int = context.param("id") else {
             return nil
         }

@@ -33,7 +33,7 @@ final class RouterTests: XCTestCase {
 
     func testDefaultSchemeAndPageRoute() {
         prepare()
-        var openedPage: UIViewController?
+        var openedPage: RouteViewController?
         RouterConfig.defaultOpenHandler = { page, context in
             openedPage = page
             ProfileRoute.lastContext = context
@@ -71,7 +71,7 @@ final class RouterTests: XCTestCase {
 
     func testPriorityAndCustomURLConvertible() {
         prepare()
-        var openedType: UIViewController.Type?
+        var openedType: RouteViewController.Type?
         RouterConfig.defaultOpenHandler = { page, _ in openedType = type(of: page) }
 
         _ = Router.open(TestURL(value: URL(string: "citylink://priority")!))
@@ -299,12 +299,12 @@ private final class ProfileRoute: PageRoute {
         register("profile/:id")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         ProfileViewController()
     }
 }
 
-private final class ProfileViewController: UIViewController {}
+private final class ProfileViewController: RouteViewController {}
 
 @MainActor
 private final class CatchallRoute: PageRoute {
@@ -312,8 +312,8 @@ private final class CatchallRoute: PageRoute {
         register("flutter/**")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
-        UIViewController()
+    func destination(with context: RouteContext) -> RouteViewController? {
+        RouteViewController()
     }
 }
 
@@ -323,8 +323,8 @@ private final class PartialRoute: PageRoute {
         register("file/:{name}.json")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
-        UIViewController()
+    func destination(with context: RouteContext) -> RouteViewController? {
+        RouteViewController()
     }
 }
 
@@ -334,7 +334,7 @@ private final class SingleSegmentRoute: PageRoute {
         register("docs/*")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? { UIViewController() }
+    func destination(with context: RouteContext) -> RouteViewController? { RouteViewController() }
 }
 
 @MainActor
@@ -343,7 +343,7 @@ private final class DefaultPriorityRoute: PageRoute {
         register("priority")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? { UIViewController() }
+    func destination(with context: RouteContext) -> RouteViewController? { RouteViewController() }
 }
 
 @MainActor
@@ -352,10 +352,10 @@ private final class HighPriorityRoute: PageRoute {
         register("priority", priority: .high)
     }
 
-    func destination(with context: RouteContext) -> UIViewController? { HighPriorityViewController() }
+    func destination(with context: RouteContext) -> RouteViewController? { HighPriorityViewController() }
 }
 
-private final class HighPriorityViewController: UIViewController {}
+private final class HighPriorityViewController: RouteViewController {}
 
 @MainActor
 private final class DefaultFallbackPriorityRoute: PageRoute {
@@ -365,11 +365,11 @@ private final class DefaultFallbackPriorityRoute: PageRoute {
         register("priority/fallback")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
-        UIViewController()
+    func destination(with context: RouteContext) -> RouteViewController? {
+        RouteViewController()
     }
 
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         Self.didOpen = true
         return true
     }
@@ -383,11 +383,11 @@ private final class HighFalsePriorityRoute: PageRoute {
         register("priority/fallback", priority: .high)
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
-        UIViewController()
+    func destination(with context: RouteContext) -> RouteViewController? {
+        RouteViewController()
     }
 
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         Self.didOpen = true
         return false
     }
@@ -399,7 +399,7 @@ private final class NilHandledPageRoute: PageRoute {
         register("page/nil-handled")
     }
 
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         page == nil
     }
 }
@@ -410,7 +410,7 @@ private final class NilUnhandledPageRoute: PageRoute {
         register("page/nil-unhandled")
     }
 
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         false
     }
 }
@@ -433,7 +433,7 @@ private final class ProtectedRoute: PageRoute {
         register("protected")
     }
 
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         Self.didBuildDestination = true
         return ProfileViewController()
     }

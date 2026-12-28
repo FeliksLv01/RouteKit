@@ -117,15 +117,15 @@ private struct Detail: PageRoute {
     static var events: [String] = []
     static var middlewares: [any RouteMiddleware] { [Access(allow: true, name: "local")] }
 
-    func destination(with context: RouteContext) -> UIViewController? {
+    func destination(with context: RouteContext) -> RouteViewController? {
         Self.events.append("build")
         guard let id: Int = context.param("id") else { return nil }
-        let page = UIViewController()
+        let page = RouteViewController()
         page.title = "\(id)/\(context.param("page", default: 1))"
         return page
     }
 
-    func open(_ page: UIViewController?, context: RouteContext) -> Bool {
+    func open(_ page: RouteViewController?, context: RouteContext) -> Bool {
         XCTFail("Unexpected open")
         return false
     }
