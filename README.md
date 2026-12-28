@@ -33,12 +33,12 @@ Add RouteKit in Xcode under Package Dependencies, or declare it in `Package.swif
 dependencies: [
     .package(
         url: "https://github.com/FeliksLv01/RouteKit.git",
-        from: "0.0.1"
+        from: "0.1.1"
     )
 ]
 ```
 
-For native macOS, select a revision that includes AppKit support. Versions through 0.1.0 support UIKit only.
+Native macOS support is available from version 0.1.1.
 
 Add the `RouteKit` library product to your app target. SwiftPM builds the bundled macro target automatically.
 

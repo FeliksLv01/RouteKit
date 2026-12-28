@@ -10,7 +10,7 @@ Integrate RouteKit with Swift Package Manager.
 - Swift 6 or later
 
 Page routes use UIKit on iOS and Mac Catalyst, and AppKit on macOS.
-For macOS, select a revision that includes AppKit support. Versions through 0.1.0 support UIKit only.
+Native macOS support is available from version 0.1.1.
 
 ## Swift Package Manager
 
@@ -20,7 +20,7 @@ Add RouteKit as a package dependency in Xcode, or declare it in `Package.swift`:
 dependencies: [
     .package(
         url: "https://github.com/FeliksLv01/RouteKit.git",
-        from: "0.0.1"
+        from: "0.1.1"
     )
 ]
 ```

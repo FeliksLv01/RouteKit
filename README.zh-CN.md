@@ -33,12 +33,12 @@ iOS 和 Mac Catalyst 的页面路由使用 UIKit，原生 macOS 使用 AppKit。
 dependencies: [
     .package(
         url: "https://github.com/FeliksLv01/RouteKit.git",
-        from: "0.0.1"
+        from: "0.1.1"
     )
 ]
 ```
 
-原生 macOS 请选用已包含 AppKit 支持的提交。0.1.0 及更早版本仅支持 UIKit。
+从 0.1.1 起支持原生 macOS。
 
 将 `RouteKit` library product 添加到应用 target。SwiftPM 会自动构建库内置的宏 target。
 
